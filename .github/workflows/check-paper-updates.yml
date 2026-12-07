@@ -1,0 +1,23 @@
+name: check-paper-updates
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Report latest paper-api build in the 26.1.2 line
+        run: |
+          # paperApi resolves dynamically (26.1.2.build.+), so this only
+          # warns when a newer Minecraft line (post 26.1.2) becomes available.
+          latest=$(curl -s https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/maven-metadata.xml \
+            | grep -o '<version>26\.[^<]*</version>' | sed 's/<[^>]*>//g' | sort -V | tail -1)
+          echo "latest paper-api: $latest"
+          case "$latest" in
+            26.1.2*) echo "Latest build is in the supported 26.1.2 line." ;;
+            *) echo "::warning::A newer Minecraft line is available ($latest) - builds still target 26.1.2 until the catalog is bumped." ;;
+          esac

@@ -1,0 +1,60 @@
+# Single source of truth for dependency versions across the monorepo.
+# Bump a version here and every module picks it up.
+
+[versions]
+paperApi = "26.1.2.build.+"
+annotations = "24.0.0"
+# Provides com.mojang.serialization (Codec/DynamicOps) used by ItemNbt;
+# the DataFixer itself is no longer used.
+datafixerupper = "8.0.16"
+hikari = "6.0.0"
+hikariLegacy = "4.0.3"
+authlib = "1.5.25"
+sqlite = "3.47.0.0"
+fastutil = "8.5.13"
+vault = "1.7"
+placeholderapi = "2.11.6"
+luckperms = "5.4"
+floodgate = "2.2.0-SNAPSHOT"
+playerpoints = "3.2.6"
+playerpointsCoins = "3.0.0"
+votingplugin = "latest.release"
+elitemobs = "9.1.9"
+magmacore = "1.11"
+ultraeconomy = "1.1.2"
+nexo = "1.16.1"
+oraxen = "1.191.0"
+itemsadder = "3.6.2-beta-r3-b"
+mythiclib = "1.7.1-SNAPSHOT"
+score = "5.25.3.9"
+mmoitems = "6.9.5-SNAPSHOT"
+deluxecoinflip = "1.0.4"
+packetevents = "2.9.0"
+
+[libraries]
+paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paperApi" }
+jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }
+datafixerupper = { module = "com.mojang:datafixerupper", version.ref = "datafixerupper" }
+hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+hikari-legacy = { module = "com.zaxxer:HikariCP", version.ref = "hikariLegacy" }
+authlib = { module = "com.mojang:authlib", version.ref = "authlib" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
+fastutil = { module = "it.unimi.dsi:fastutil-core", version.ref = "fastutil" }
+vault = { module = "com.github.MilkBowl:VaultAPI", version.ref = "vault" }
+placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
+luckperms = { module = "net.luckperms:api", version.ref = "luckperms" }
+floodgate = { module = "org.geysermc.floodgate:api", version.ref = "floodgate" }
+playerpoints = { module = "org.black_ixx:playerpoints", version.ref = "playerpoints" }
+playerpoints-coins = { module = "org.black_ixx:playerpoints", version.ref = "playerpointsCoins" }
+votingplugin = { module = "com.bencodez:votingplugin", version.ref = "votingplugin" }
+elitemobs = { module = "com.magmaguy:EliteMobs", version.ref = "elitemobs" }
+magmacore = { module = "com.magmaguy:MagmaCore", version.ref = "magmacore" }
+ultraeconomy = { module = "me.TechsCode:UltraEconomyAPI", version.ref = "ultraeconomy" }
+nexo = { module = "com.nexomc:nexo", version.ref = "nexo" }
+oraxen = { module = "io.th0rgal:oraxen", version.ref = "oraxen" }
+itemsadder = { module = "com.github.LoneDev6:api-itemsadder", version.ref = "itemsadder" }
+mythiclib = { module = "io.lumine:MythicLib-dist", version.ref = "mythiclib" }
+score = { module = "com.github.Ssomar-Developement:SCore", version.ref = "score" }
+mmoitems = { module = "net.Indyuce:MMOItems-API", version.ref = "mmoitems" }
+deluxecoinflip = { module = "com.github.ItzSave:DeluxeCoinflipAPI", version.ref = "deluxecoinflip" }
+packetevents = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }

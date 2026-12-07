@@ -1,0 +1,14 @@
+/.idea/
+/pom.xml.versionsBackup
+/target/
+/utils/target/
+/utils/pom.xml.versionsBackup
+/spigot/target/
+/spigot/pom.xml.versionsBackup
+/paper/target/
+/paper/pom.xml.versionsBackup
+/main/target/
+/main/pom.xml.versionsBackup
+/bridge/pom.xml.versionsBackup
+dependency-reduced-pom.xml
+/bridge/target/

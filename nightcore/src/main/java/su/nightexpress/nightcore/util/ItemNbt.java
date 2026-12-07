@@ -1,0 +1,276 @@
+package su.nightexpress.nightcore.util;
+
+import com.mojang.serialization.*;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import su.nightexpress.nightcore.Engine;
+import su.nightexpress.nightcore.NightCore;
+
+import java.io.*;
+import java.lang.reflect.Method;
+import java.math.BigInteger;
+import java.util.*;
+
+public class ItemNbt {
+
+    private static final String CRAFTBUKKIT_PACKAGE = Bukkit.getServer().getClass().getPackage().getName();
+
+    private static final Class<?> CLS_MINECRAFT_ITEM_STACK = Reflex.getNMSClass("net.minecraft.world.item", "ItemStack");
+
+    private static final Class<?> CLS_CRAFT_ITEM_STACK = Reflex.getNMSClass(CRAFTBUKKIT_PACKAGE + ".inventory", "CraftItemStack");
+
+    private static final Class<?> CLS_TAG          = Reflex.getNMSClass("net.minecraft.nbt", "Tag", "NBTBase");
+    private static final Class<?> CLS_COMPOUND_TAG = Reflex.getNMSClass("net.minecraft.nbt", "CompoundTag", "NBTTagCompound");
+    private static final Class<?> CLS_NBT_IO       = Reflex.getNMSClass("net.minecraft.nbt", "NbtIo", "NBTCompressedStreamTools");
+    private static final Class<?> CLS_TAG_PARSER   = Reflex.getNMSClass("net.minecraft.nbt", "TagParser", "MojangsonParser");
+    private static final Class<?> CLS_NBT_OPS      = Reflex.getNMSClass("net.minecraft.nbt", "NbtOps", "DynamicOpsNBT");
+
+    private static final Class<?> CLS_HOLDER_LOOKUP_PROVIDER = Reflex.getNMSClass("net.minecraft.core", "HolderLookup$Provider", "HolderLookup$a");
+
+    private static Method mCraftItemStackAsNmsCopy;
+    private static Method mCraftItemStackAsBukkitCopy;
+
+    private static Method mNbtIoWrite;
+    private static Method mNbtIoRead;
+    private static Method mTagParserParseTag;
+
+    private static Object nbtOps;
+
+    private static Codec<?> itemStackCodec;
+    private static Method   mCreateSerializationContext;
+    private static Method mEncodeStart;
+    private static Method mParse;
+
+    private static Object registryAccess;
+    private static boolean loaded;
+
+    public static void load(@NotNull NightCore core) {
+        if (CLS_CRAFT_ITEM_STACK == null) return;
+        if (CLS_MINECRAFT_ITEM_STACK == null) return;
+        if (CLS_NBT_IO == null) return;
+        if (CLS_NBT_OPS == null) return;
+        if (CLS_TAG_PARSER == null) return;
+        if (CLS_TAG == null) return;
+        if (CLS_COMPOUND_TAG == null) return;
+
+        // Load vital components for all versions.
+        mCraftItemStackAsNmsCopy    = Reflex.getMethod(CLS_CRAFT_ITEM_STACK, "asNMSCopy", ItemStack.class);
+        mCraftItemStackAsBukkitCopy = Reflex.getMethod(CLS_CRAFT_ITEM_STACK, "asBukkitCopy", CLS_MINECRAFT_ITEM_STACK);
+
+        if (mCraftItemStackAsNmsCopy == null || mCraftItemStackAsBukkitCopy == null) {
+            core.error("[Item NBT] Could not find CraftItemStack methods: #asNMSCopy, #asBukkitCopy.");
+            return;
+        }
+
+        mNbtIoWrite = Reflex.getMethod(CLS_NBT_IO, "write", "a", CLS_COMPOUND_TAG, DataOutput.class);
+        mNbtIoRead = Reflex.getMethod(CLS_NBT_IO, "read", "a", DataInput.class);
+        mTagParserParseTag = Reflex.getMethod(CLS_TAG_PARSER, "parseCompoundFully", "a", String.class);
+
+        if (mNbtIoWrite == null || mNbtIoRead == null || mTagParserParseTag == null) {
+            core.error("[Item NBT] Could not find NbtIo or TagParser methods.");
+            return;
+        }
+
+        nbtOps = Reflex.getFieldValue(CLS_NBT_OPS, "INSTANCE", "a");
+
+        // Load registry access and item codec.
+        {
+
+            Class<?> clsCraftRegistry = Reflex.getNMSClass(CRAFTBUKKIT_PACKAGE, "CraftRegistry");
+            if (clsCraftRegistry == null) {
+                core.error("[Item NBT] Could not find CraftRegistry.");
+                return;
+            }
+
+            Method mGetMinecraftRegistry = Reflex.getMethod(clsCraftRegistry, "getMinecraftRegistry");
+            if (mGetMinecraftRegistry == null) {
+                core.error("[Item NBT] Could not find CraftRegistry#getMinecraftRegistry.");
+                return;
+            }
+
+            registryAccess = Reflex.invokeMethod(mGetMinecraftRegistry, null);
+            if (registryAccess == null) {
+                core.error("[Item NBT] Registry Access is null.");
+                return;
+            }
+
+            Class<?> clsHolderLookupProvider = Reflex.getNMSClass("net.minecraft.core", "HolderLookup$Provider", "HolderLookup$a");
+            if (clsHolderLookupProvider == null) {
+                core.error("[Item NBT] Could not find MinecraftServer or HolderLookup#Provider.");
+                return;
+            }
+
+            {
+
+                if (CLS_HOLDER_LOOKUP_PROVIDER == null) {
+                    core.error("Class not found: HoolderLookup.Provider");
+                    return;
+                }
+
+                itemStackCodec = (Codec<?>) Reflex.getFieldValue(CLS_MINECRAFT_ITEM_STACK, "CODEC", "b");
+                mCreateSerializationContext = Reflex.getMethod(CLS_HOLDER_LOOKUP_PROVIDER, "createSerializationContext", "a", DynamicOps.class);
+
+                mEncodeStart = Reflex.getMethod(Encoder.class, "encodeStart", DynamicOps.class, Object.class);
+                mParse = Reflex.getMethod(Decoder.class, "parse", DynamicOps.class, Object.class);
+            }
+
+        loaded = true;
+
+        if (!test()) {
+            core.error("[Item NBT] Test failed.");
+            loaded = false;
+        }
+        else core.info("[Item NBT] Test successful.");
+        }
+    }
+
+    public static boolean test() {
+        ItemStack testItem = new ItemStack(Material.DIAMOND_SWORD);
+        ItemUtil.editMeta(testItem, meta -> {
+            ItemUtil.setCustomName(meta, "Test Item");
+            ItemUtil.setLore(meta, Lists.newList("Test Lore 1", "Test Lore 2", "Test Lore 3"));
+            ItemUtil.setCustomModelData(meta, 100500);
+            meta.addEnchant(Enchantment.FIRE_ASPECT, 10, true);
+        });
+
+        ItemTag tag = getTag(testItem);
+        if (tag == null) return false;
+
+        ItemStack parsed = fromTag(tag);
+        return parsed != null && parsed.isSimilar(testItem);
+    }
+
+    @NotNull
+    @Deprecated
+    public static List<String> compress(@NotNull ItemStack[] items) {
+        return compress(Arrays.asList(items));
+    }
+
+    @NotNull
+    @Deprecated
+    public static List<String> compress(@NotNull List<ItemStack> items) {
+        return new ArrayList<>(items.stream().map(ItemNbt::compress).filter(Objects::nonNull).toList());
+    }
+
+    @Nullable
+    @Deprecated
+    public static String compress(@NotNull ItemStack item) {
+        Object compoundTag = toCompoundTag(item);
+        if (compoundTag == null) return null;
+
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        DataOutputStream dataOutput = new DataOutputStream(outputStream);
+        Reflex.invokeMethod(mNbtIoWrite, null, compoundTag, dataOutput);
+        return new BigInteger(1, outputStream.toByteArray()).toString(32);
+    }
+
+    @Nullable
+    @Deprecated
+    public static ItemStack decompress(@NotNull String compressed) {
+        if (compressed.isBlank()) return null;
+
+        ByteArrayInputStream inputStream = new ByteArrayInputStream(new BigInteger(compressed, 32).toByteArray());
+        DataInputStream dataInput = new DataInputStream(inputStream);
+
+        Object compoundTag = Reflex.invokeMethod(mNbtIoRead, null, dataInput);
+        return compoundTag == null ? null : fromCompoundTag(compoundTag);
+    }
+
+    @Deprecated
+    public static ItemStack[] decompress(@NotNull List<String> list) {
+        List<ItemStack> items = list.stream().map(ItemNbt::decompress).filter(Objects::nonNull).toList();
+        return items.toArray(new ItemStack[list.size()]);
+    }
+
+    @Nullable
+    @Deprecated
+    public static String getTagString(@NotNull ItemStack item) {
+        Object compoundTag = toCompoundTag(item);
+        if (compoundTag == null) return null;
+
+        return compoundTag.toString();
+    }
+
+    @Nullable
+    @Deprecated
+    public static ItemStack fromTagString(@NotNull String tagString) {
+        return fromTag(new ItemTag(tagString));
+    }
+
+    @Nullable
+    public static ItemStack fromTag(@NotNull ItemTag itemTag) {
+        if (!loaded) return null;
+        if (itemTag.isEmpty()) return null;
+
+        String tagString = itemTag.getTag();
+
+        Object tag = Reflex.invokeMethod(mTagParserParseTag, null, tagString);
+        return tag == null ? null : fromCompoundTag(tag);
+    }
+
+    @Nullable
+    public static ItemTag getTag(@NotNull ItemStack item) {
+        Object compoundTag = toCompoundTag(item);
+        if (compoundTag == null) return null;
+
+        return new ItemTag(compoundTag.toString());
+    }
+
+
+
+    @Nullable
+    @Deprecated
+    public static ItemStack getHoverEventItem(@NotNull String value) {
+        ItemStack itemStack = null;
+
+        try {
+            itemStack = Bukkit.getItemFactory().createItemStack(value);
+        }
+        catch (IllegalArgumentException exception) {
+            try {
+                itemStack = ItemNbt.decompress(value);
+            }
+            catch (NumberFormatException ignored) {
+
+            }
+        }
+        if (itemStack != null && itemStack.getType().isAir()) return null;
+
+        return itemStack;
+    }
+
+    @Nullable
+    private static Object toCompoundTag(@NotNull ItemStack bukkitStack) {
+        if (!loaded) return null;
+        if (bukkitStack.getType().isAir() || bukkitStack.getAmount() <= 0) return null;
+
+        Object nmsStack = Reflex.invokeMethod(mCraftItemStackAsNmsCopy, null, bukkitStack);
+
+        Object context = createSerializationContext();
+        DataResult.Success<?> result = (DataResult.Success<?>) Reflex.invokeMethod(mEncodeStart, itemStackCodec, context, nmsStack);
+        if (result == null) return null;
+
+        return result.getOrThrow();
+    }
+
+    @Nullable
+    private static ItemStack fromCompoundTag(@NotNull Object tag) {
+        if (!loaded) return null;
+
+        Object context = createSerializationContext();
+        DataResult<?> decoded = (DataResult<?>) Reflex.invokeMethod(mParse, itemStackCodec, context, tag);
+        if (decoded == null) return null;
+
+        Object itemStack = decoded.resultOrPartial(itemId -> Engine.core().error("Could not decode ItemStack from tag: " + itemId)).orElse(null);
+
+        return itemStack == null ? null : (ItemStack) Reflex.invokeMethod(mCraftItemStackAsBukkitCopy, null, itemStack);
+    }
+
+    private static Object createSerializationContext() {
+        return Reflex.invokeMethod(mCreateSerializationContext, registryAccess, nbtOps);
+    }
+}
