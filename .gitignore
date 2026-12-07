@@ -1,4 +1,12 @@
 .gradle/
-build/
+/build/
 target/
 *.log
+
+# Gradle outputs per subproject (explicit paths only --
+# a bare "build/" pattern would also ignore source dirs like .../ui/dialog/build/)
+/nightcore/build/
+/coinsengine/build/
+/economybridge/build/
+/excellentcrates/build/
+/excellentshop/build/
