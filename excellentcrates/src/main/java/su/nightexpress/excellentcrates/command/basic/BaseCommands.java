@@ -10,9 +10,14 @@ import su.nightexpress.excellentcrates.command.CommandArguments;
 import su.nightexpress.excellentcrates.command.CommandFlags;
 import su.nightexpress.excellentcrates.config.Lang;
 import su.nightexpress.excellentcrates.config.Perms;
+import su.nightexpress.excellentcrates.api.crate.Reward;
+import su.nightexpress.excellentcrates.api.crate.RewardType;
+import su.nightexpress.excellentcrates.api.item.ItemProvider;
 import su.nightexpress.excellentcrates.crate.impl.Crate;
 import su.nightexpress.excellentcrates.crate.impl.CrateSource;
 import su.nightexpress.excellentcrates.crate.impl.OpenSettings;
+import su.nightexpress.excellentcrates.crate.reward.RewardFactory;
+import su.nightexpress.excellentcrates.item.ItemTypes;
 import su.nightexpress.excellentcrates.key.CrateKey;
 import su.nightexpress.nightcore.command.experimental.CommandContext;
 import su.nightexpress.nightcore.command.experimental.TabContext;
@@ -144,6 +149,42 @@ public class BaseCommands {
             .withArgument(CommandArguments.forCrate(plugin).required())
             .executes((context, arguments) -> resetCrateCooldown(plugin, context, arguments))
         );
+
+        root.addChildren(DirectNode.builder(plugin, "addinv")
+            .description("Tambahkan semua item di inventory (slot 0-35) sebagai reward crate")
+            .permission(Perms.COMMAND_EDITOR)
+            .playerOnly()
+            .withArgument(CommandArguments.forCrate(plugin).required())
+            .withArgument(ArgumentTypes.decimalAbs("weight").withSamples(context -> Lists.newList("1", "5", "10", "25")))
+            .executes((context, arguments) -> addInventoryRewards(plugin, context, arguments))
+        );
+    }
+
+    private static boolean addInventoryRewards(@NotNull CratesPlugin plugin, @NotNull CommandContext context, @NotNull ParsedArguments arguments) {
+        Player player = context.getPlayerOrThrow();
+        Crate crate = arguments.getArgument(CommandArguments.CRATE, Crate.class);
+        double weight = arguments.getDoubleArgument("weight", 10.0);
+
+        int added = 0;
+        var inv = player.getInventory();
+        for (int slot = 0; slot < 36; slot++) {
+            var item = inv.getItem(slot);
+            if (item == null || item.getType().isAir()) continue;
+
+            ItemProvider provider = ItemTypes.fromItem(item);
+            Reward reward = RewardFactory.wizardCreation(plugin, crate, item, RewardType.ITEM, provider);
+            reward.setWeight(weight);
+            crate.addReward(reward);
+            added++;
+        }
+
+        if (added > 0) {
+            crate.saveRewards();
+            context.send("§aBerhasil menambahkan §f" + added + "§a reward dari inventory ke crate §f" + crate.getId() + "§a (weight: §f" + weight + "§a).");
+        } else {
+            context.send("§cInventory utama kamu kosong!");
+        }
+        return true;
     }
 
     @NotNull
